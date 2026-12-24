@@ -1,0 +1,29 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Python test/cache
+.pytest_cache/
+.mypy_cache/
+
+# Node / Next.js (web/)
+node_modules/
+.next/
+web/out/
+npm-debug.log*
+
+# Empty nested repo clones (the real code lives at the repo root)
+/agent/
+/HIRO/

@@ -1,0 +1,3 @@
+# Extra deps for the desktop tray launcher (not needed for the server/API).
+pystray>=0.19.4
+pillow>=10.0.0

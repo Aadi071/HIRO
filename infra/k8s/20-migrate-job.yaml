@@ -1,0 +1,17 @@
+# One-shot migration job — run after the DB is ready, before/with the API.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hiro-migrate
+  namespace: hiro
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: hiro:latest      # your built image, pushed to a registry
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - secretRef: { name: hiro-env }

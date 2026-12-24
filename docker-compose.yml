@@ -1,0 +1,103 @@
+# HIRO infrastructure — Postgres+pgvector, Redis, and MinIO (object storage).
+# Start it all with:  docker compose up -d
+# Stop with:          docker compose down   (add -v to also wipe data volumes)
+#
+# Postgres backs memory + (later) users/conversations/RAG chunks.
+# Redis will back the job queue, streaming pub/sub, cache, and rate limits (Phase 2+).
+# MinIO is S3-compatible object storage for uploaded RAG documents (Phase 4).
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: agent-db
+    environment:
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: agent
+      POSTGRES_DB: agent
+    ports:
+      - "5432:5432"
+    volumes:
+      - agent_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent -d agent"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: hiro-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - hiro_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    container_name: hiro-minio
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: hiro
+      MINIO_ROOT_PASSWORD: hiro-secret-key
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # web console
+    volumes:
+      - hiro_miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # --- Application tier (opt-in): docker compose --profile app up ---
+  # Runs the API + workers in containers, talking to db/redis by service name and
+  # to Ollama on the host. Scale workers with:  --profile app up --scale worker=3
+  api:
+    build: .
+    profiles: ["app"]
+    command: ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "8000:8000"
+    environment: &app_env
+      DATABASE_URL: postgresql://agent:agent@db:5432/agent
+      REDIS_URL: redis://redis:6379/0
+      OPENAI_BASE_URL: http://host.docker.internal:11434/v1
+      AGENT_MODEL: ${AGENT_MODEL:-llama3.1:8b}
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-please-32b}
+      HEAVY_ENABLED: ${HEAVY_ENABLED:-false}
+      HEAVY_BASE_URL: ${HEAVY_BASE_URL:-}
+      HEAVY_API_KEY: ${HEAVY_API_KEY:-}
+      HEAVY_MODEL: ${HEAVY_MODEL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    profiles: ["app"]
+    command: ["python", "-m", "src.worker"]
+    environment: *app_env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  agent_pgdata:
+  hiro_redisdata:
+  hiro_miniodata:

@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hiro-api
+  namespace: hiro
+spec:
+  replicas: 2                     # stateless — scale freely
+  selector:
+    matchLabels: { app: hiro-api }
+  template:
+    metadata:
+      labels: { app: hiro-api }
+    spec:
+      containers:
+        - name: api
+          image: hiro:latest
+          command: ["uvicorn", "src.api:app", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef: { name: hiro-env }
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: 500m, memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hiro-api
+  namespace: hiro
+spec:
+  selector: { app: hiro-api }
+  ports:
+    - port: 80
+      targetPort: 8000

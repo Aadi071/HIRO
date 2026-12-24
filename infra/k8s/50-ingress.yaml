@@ -1,0 +1,21 @@
+# Exposes the API. Assumes an ingress controller (nginx) + cert-manager for TLS.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: hiro
+  namespace: hiro
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"   # SSE streams
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: hiro.example.com        # change to your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: hiro-api
+                port:
+                  number: 80

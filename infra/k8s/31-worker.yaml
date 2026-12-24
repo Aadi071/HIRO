@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hiro-worker
+  namespace: hiro
+spec:
+  replicas: 2                     # scale for throughput (see HPA)
+  selector:
+    matchLabels: { app: hiro-worker }
+  template:
+    metadata:
+      labels: { app: hiro-worker }
+    spec:
+      containers:
+        - name: worker
+          image: hiro:latest
+          command: ["python", "-m", "src.worker"]
+          envFrom:
+            - secretRef: { name: hiro-env }
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { cpu: "1", memory: 1Gi }
+      # NOTE: the run_python Docker sandbox needs a Docker daemon; in-cluster it is
+      # auto-disabled (no DinD). Use a dedicated sandbox runtime (gVisor/Kata) if you
+      # need code execution in production.
